@@ -1,7 +1,3 @@
-// Cohorta — Prisma schema
-// SQLite for zero-config local persistence. Swap the datasource to
-// postgresql/mysql later just by changing `provider` + DATABASE_URL.
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -19,31 +15,37 @@ model User {
   major         String?
   year          String?
   avatarColor   String   @default("violet")
-
-  // Stored as JSON strings (SQLite has no native array/JSON column type)
-  courses       String   @default("[]") // e.g. '["CS 2110","MATH 2326"]'
-  availability  String   @default("{}") // e.g. '{"Mon":["morning","evening"]}'
-
-  learningStyle String?  // visual | verbal | handsOn | group
-  intensity     String?  // light | balanced | intense
-  goal          String?  // examPrep | homework | deepUnderstanding | accountability
+  courses       String   @default("[]")
+  availability  String   @default("{}")
+  learningStyle String?
+  intensity     String?
+  goal          String?
   bio           String?
   onboarded     Boolean  @default(false)
+  isPremium     Boolean  @default(false)
+  premiumPlan   String?  // "pro" | "team"
+  premiumSince  DateTime?
+  streak        Int      @default(0)
+  totalSessions Int      @default(0)
   createdAt     DateTime @default(now())
 
-  sentConnections     Connection[]   @relation("Requester")
-  receivedConnections Connection[]   @relation("Recipient")
+  sentConnections     Connection[]    @relation("Requester")
+  receivedConnections Connection[]    @relation("Recipient")
   groupMemberships    GroupMember[]
   messages            Message[]
   notifications       Notification[]
+  roomParticipants    RoomParticipant[]
+  sentDMs             DirectMessage[] @relation("DMSender")
+  receivedDMs         DirectMessage[] @relation("DMRecipient")
+  createdRooms        StudyRoom[]
 }
 
 model Connection {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   requesterId String
   recipientId String
-  status      String   @default("pending") // pending | accepted | rejected
-  createdAt   DateTime @default(now())
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now())
   respondedAt DateTime?
 
   requester User @relation("Requester", fields: [requesterId], references: [id])
@@ -69,7 +71,7 @@ model GroupMember {
   id         String   @id @default(cuid())
   groupId    String
   userId     String
-  role       String   @default("member") // owner | member
+  role       String   @default("member")
   attendance Int      @default(100)
   joinedAt   DateTime @default(now())
 
@@ -83,12 +85,54 @@ model Message {
   id         String   @id @default(cuid())
   groupId    String
   userId     String?
-  authorName String? // used for system/seed messages without a real user
+  authorName String?
   text       String
   createdAt  DateTime @default(now())
 
   group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
   user  User? @relation(fields: [userId], references: [id])
+}
+
+model DirectMessage {
+  id          String   @id @default(cuid())
+  senderId    String
+  recipientId String
+  text        String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  sender    User @relation("DMSender",    fields: [senderId],    references: [id])
+  recipient User @relation("DMRecipient", fields: [recipientId], references: [id])
+}
+
+model StudyRoom {
+  id          String   @id @default(cuid())
+  name        String
+  course      String
+  description String?
+  hostId      String
+  isLive      Boolean  @default(true)
+  isPremium   Boolean  @default(false)  // premium-only rooms
+  maxCapacity Int      @default(10)
+  topic       String?
+  createdAt   DateTime @default(now())
+  endsAt      DateTime?
+
+  host         User              @relation(fields: [hostId], references: [id])
+  participants RoomParticipant[]
+}
+
+model RoomParticipant {
+  id       String   @id @default(cuid())
+  roomId   String
+  userId   String
+  joinedAt DateTime @default(now())
+  isHost   Boolean  @default(false)
+
+  room StudyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
 }
 
 model Session {
@@ -106,7 +150,7 @@ model Session {
 model Notification {
   id        String   @id @default(cuid())
   userId    String
-  type      String  // connection_request | connection_accepted | group_invite | session_reminder | message
+  type      String
   text      String
   link      String?
   read      Boolean  @default(false)
